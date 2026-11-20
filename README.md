@@ -44,6 +44,7 @@ option:
     "woocommerce_refund_returns_page_id": "105"
     "woocommerce_terms_page_id": "106"
     "woocommerce_coming_soon": "no"
+    "woocommerce_allow_tracking": "no"
     "woocommerce_logs_logging_enabled": "yes"
     "woocommerce_logs_level_threshold": "info"
 plugin_active:
@@ -133,7 +134,10 @@ eval:
         Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled()
     # woocommerce: Using same payment gateways
     - |
-        array_keys(WC_Payment_Gateways::instance()->get_available_payment_gateways()) === ['paypal']
+        array_keys(array_filter(WC_Payment_Gateways::instance()->payment_gateways(), fn($gateway) => $gateway->enabled === 'yes')) === ['paypal']
+    # woocommerce: All REST API key owners exist
+    - |
+        ! $GLOBALS['wpdb']->get_var('SELECT COUNT(*) FROM '.$GLOBALS['wpdb']->prefix.'woocommerce_api_keys k LEFT JOIN '.$GLOBALS['wpdb']->users.' u ON u.ID=k.user_id WHERE u.ID IS NULL')
     # woocommerce: REST API keys are unchanged
     - |
         trim(WP_CLI::runcommand('db query "SELECT BIT_XOR(CAST(CRC32(CONCAT_WS(CHAR(35),key_id,permissions,consumer_key)) AS UNSIGNED)) FROM wp_woocommerce_api_keys;" --skip-column-names', ['return' => true, 'exit_error' => false])) === "123456789"
@@ -145,9 +149,11 @@ eval:
     # woocommerce: No product tag-category collision
     - |
         (fn($s) => count($s) === count(array_unique($s)))(array_map(fn($t) => $t->slug,get_terms(['taxonomy'=>['product_cat','product_tag'],'hide_empty'=>false])))
-    # woocommerce: a REST API key was used recently
-    - |
-        strtotime(WP_CLI::runcommand('db query "SELECT last_access FROM wp_woocommerce_api_keys WHERE key_id = 11" --skip-column-names', ['return' => true, 'exit_error' => false])) > time() - HOUR_IN_SECONDS
+    # woocommerce: A REST API key was used since the latest order (with a five-minute grace period; no orders passes)
+    - >
+        ($o = wc_get_orders(['limit'=>1,'orderby'=>'date','order'=>'DESC','status'=>array_values(array_diff(array_keys(wc_get_order_statuses()),['wc-checkout-draft']))])[0] ?? null) === null
+        || time() - $o->get_date_created()->getTimestamp() < 5*MINUTE_IN_SECONDS
+        || $GLOBALS['wpdb']->get_var('SELECT last_access FROM '.$GLOBALS['wpdb']->prefix.'woocommerce_api_keys WHERE key_id=4') >= $o->get_date_created()->date('Y-m-d H:i:s')
     # Action Scheduler: No pending actions overdue by more than one hour
     - |
         ActionScheduler::store()->query_actions(['status' => ActionScheduler_Store::STATUS_PENDING, 'date' => new DateTime('-1 hour', new DateTimeZone('UTC')), 'date_compare' => '<']) === []
