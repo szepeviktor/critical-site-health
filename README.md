@@ -149,10 +149,9 @@ eval:
     # woocommerce: No product tag-category collision
     - |
         (fn($s) => count($s) === count(array_unique($s)))(array_map(fn($t) => $t->slug,get_terms(['taxonomy'=>['product_cat','product_tag'],'hide_empty'=>false])))
-    # woocommerce: A REST API key was used since the latest order (with a five-minute grace period; no orders passes)
+    # woocommerce: A REST API key was used since the latest order (with a five-minute grace period)
     - >
-        ($o = wc_get_orders(['limit'=>1,'orderby'=>'date','order'=>'DESC','status'=>array_values(array_diff(array_keys(wc_get_order_statuses()),['wc-checkout-draft']))])[0] ?? null) === null
-        || time() - $o->get_date_created()->getTimestamp() < 5*MINUTE_IN_SECONDS
+        time() - ($o=wc_get_orders(['limit'=>1,'orderby'=>'date','order'=>'DESC','status'=>array_values(array_diff(array_keys(wc_get_order_statuses()),['wc-checkout-draft']))])[0])->get_date_created()->getTimestamp() < 5*MINUTE_IN_SECONDS
         || $GLOBALS['wpdb']->get_var('SELECT last_access FROM '.$GLOBALS['wpdb']->prefix.'woocommerce_api_keys WHERE key_id=4') >= $o->get_date_created()->date('Y-m-d H:i:s')
     # Action Scheduler: No pending actions overdue by more than one hour
     - |
@@ -231,6 +230,15 @@ web_eval:
     # OPcache file count is unchanged
     - |
         ini_get('opcache.max_accelerated_files') === '10000'
+    # OPcache has at least 5 MiB of free memory
+    - |
+        ($s = opcache_get_status(false)) !== false && $s['memory_usage']['free_memory'] >= 5 * MB_IN_BYTES
+    # OPcache has at least 1 MiB of free interned strings memory
+    - |
+        ($s = opcache_get_status(false)) !== false && $s['interned_strings_usage']['free_memory'] >= MB_IN_BYTES
+    # OPcache has at least 100 free cache keys
+    - |
+        ($s = opcache_get_status(false)) !== false && $s['opcache_statistics']['max_cached_keys'] - $s['opcache_statistics']['num_cached_keys'] >= 100
     # cURL extension is installed
     - |
         extension_loaded('curl')
