@@ -36,6 +36,7 @@ option:
     "admin_email": "admin@szepe.net"
     "wp_mailfrom_ii_email": "webmaster@szepe.net"
     "link_manager_enabled": "0"
+    "wp_page_for_privacy_policy": "107"
     "elementor_safe_mode": ""
     "woocommerce_shop_page_id": "101"
     "woocommerce_cart_page_id": "102"
